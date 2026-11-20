@@ -1,0 +1,12 @@
+{
+  "name": "mahjong-custom-background",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "麻将牌换色工具的离线资源构建（SVG 内嵌）",
+  "scripts": {
+    "build-data": "node build-data.mjs",
+    "build-styles": "node build-styles.mjs"
+  },
+  "dependencies": {}
+}

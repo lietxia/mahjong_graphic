@@ -1,0 +1,14 @@
+{
+  "name": "mahjong-svg2png",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "把麻将牌 SVG 批量渲染为固定尺寸 PNG",
+  "scripts": {
+    "generate": "node generate.mjs",
+    "verify": "node generate.mjs --verify"
+  },
+  "dependencies": {
+    "sharp": "^0.35.5"
+  }
+}

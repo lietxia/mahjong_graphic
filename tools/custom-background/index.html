@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>麻将牌背景色自定义工具</title>
+<style>
+  :root {
+    --bg: #1c1d21;
+    --panel: #26272d;
+    --panel-2: #2f3037;
+    --text: #e8e8ea;
+    --muted: #a0a2ac;
+    --accent: #7aa2f7;
+    --border: #3c3d45;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  .sub { color: var(--muted); margin-bottom: 20px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px; margin-bottom: 20px;
+  }
+  .controls { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; }
+  .control { display: flex; align-items: center; gap: 8px; }
+  .control > label { color: var(--muted); white-space: nowrap; }
+  input[type="color"] {
+    width: 44px; height: 34px; padding: 2px; cursor: pointer;
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+  }
+  input[type="text"], input[type="number"], select {
+    height: 34px; padding: 0 10px; color: var(--text);
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px;
+    font: inherit;
+  }
+  input[type="text"], input[type="number"] { width: 96px; font-family: ui-monospace, Consolas, monospace; }
+  select#styleSel { min-width: 230px; }
+  .width-presets { display: flex; gap: 6px; }
+  .width-presets button {
+    height: 30px; padding: 0 10px; font: inherit; font-weight: 500;
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+  }
+  .width-presets button:hover { border-color: var(--accent); color: var(--text); }
+  .width-presets button.active { border-color: var(--accent); color: var(--accent); }
+  button {
+    height: 34px; padding: 0 14px; cursor: pointer; color: var(--text);
+    background: var(--accent); border: 0; border-radius: 6px; font: inherit; font-weight: 600;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  button.ghost { background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+  button.ghost:hover { border-color: var(--accent); color: var(--text); }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatch {
+    width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+    border: 2px solid var(--border); padding: 0;
+  }
+  .swatch[aria-pressed="true"] { border-color: var(--accent); transform: scale(1.1); }
+  .group-title {
+    margin: 24px 0 10px; font-size: 15px; font-weight: 600;
+    color: var(--muted); border-bottom: 1px solid var(--border); padding-bottom: 6px;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 14px; }
+  figure { margin: 0; text-align: center; cursor: pointer; }
+  /* 预览图不设任何背景：canvas 保持透明，透明区域会透出页面底色。 */
+  figure canvas {
+    display: block; width: 100%; height: auto;
+    border-radius: 6px; transition: transform .12s ease;
+    background: transparent;
+  }
+  figure:hover canvas { transform: translateY(-3px); }
+  figcaption { margin-top: 6px; color: var(--muted); font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
+  .status { color: var(--muted); min-height: 22px; margin-top: 12px; }
+  code { color: #a9d6ff; }
+
+  /* ---- 雀魂细节参数面板 ---- */
+  .param-panel { display: none; margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; }
+  .param-panel.show { display: block; }
+  .param-panel h2 { margin: 0 0 4px; font-size: 15px; }
+  .param-panel .hint { color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+  .param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 28px; }
+  .param-row { display: grid; grid-template-columns: 96px 1fr 62px; align-items: center; gap: 10px; }
+  .param-row label { color: var(--muted); font-size: 13px; }
+  .param-row input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  .param-row .val { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--text); text-align: right; }
+  .param-row input[type="color"] { width: 44px; height: 28px; }
+  .param-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .param-actions button { height: 32px; font-weight: 500; }
+  .param-actions button.ghost { background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+  .param-actions button.ghost:hover { border-color: var(--accent); color: var(--text); }
+</style>
+</head>
+<body>
+  <h1>麻将牌背景色自定义工具</h1>
+  <div class="sub">
+    支持扁平、默认竖/横/杠、雀魂（全部由 SVG 绘制）；基于浏览器 Canvas 实时换色。
+    普通风格换牌面底色，雀魂换主题色（点击预设色块即可换，牌背 + 顶带联动，白底与图案不变）。
+    单张点击下载 PNG，或批量导出 ZIP / SVG。可替换中间图案的 5 种颜色（深绿 / 深红 / 深蓝 / 大红 / 黑）。纯本地运行，不联网、不上传。
+  </div>
+
+  <div class="panel">
+    <div class="controls">
+      <div class="control">
+        <label for="styleSel">牌面风格</label>
+        <select id="styleSel"></select>
+      </div>
+      <div class="control">
+        <label for="colorPicker" id="colorLabel">牌面颜色</label>
+        <input type="color" id="colorPicker" value="#f5f6f7">
+        <input type="text" id="hexInput" value="#f5f6f7" spellcheck="false" aria-label="十六进制颜色">
+      </div>
+      <div class="control">
+        <label>预设</label>
+        <div class="presets" id="presets"></div>
+      </div>
+      <div class="control">
+        <label for="borderChk">灰色边框</label>
+        <input type="checkbox" id="borderChk" checked>
+      </div>
+      <div class="control">
+        <label for="widthInput">导出宽度</label>
+        <input type="number" id="widthInput" min="16" max="4096" step="1" value="380" aria-label="导出宽度（像素），高度按比例自动计算">
+        <span style="color:var(--muted)">px</span>
+        <div class="width-presets" id="widthPresets">
+          <button type="button" data-w="190">190</button>
+          <button type="button" data-w="380" class="active">380</button>
+          <button type="button" data-w="800">800</button>
+        </div>
+      </div>
+      <div class="control">
+        <label for="singleFmt">单张格式</label>
+        <select id="singleFmt">
+          <option value="png">PNG</option>
+          <option value="svg">SVG</option>
+        </select>
+      </div>
+      <button id="downloadAll">下载全部 PNG（ZIP）</button>
+      <button id="downloadAllSvg" class="ghost">下载全部 SVG（ZIP）</button>
+    </div>
+
+    <div class="param-panel show" id="patternPanel">
+      <h2>图案配色（所有风格通用）</h2>
+      <div class="hint">替换中间麻将图案的 5 种原色，外框与牌面底色不受影响；改动实时重绘并写入链接的 pc 参数。</div>
+      <div class="param-grid" id="patternGrid"></div>
+      <div class="param-actions">
+        <label for="pcPreset" style="color:var(--muted)">方案</label>
+        <select id="pcPreset">
+          <option value="default">原色</option>
+          <option value="mono">单色墨黑</option>
+          <option value="navy">海军蓝</option>
+          <option value="rose">玫瑰红</option>
+          <option value="custom" disabled>自定义</option>
+        </select>
+        <button type="button" class="ghost" id="pcReset">恢复原色</button>
+      </div>
+    </div>
+
+    <div class="param-panel" id="paramPanel">
+      <h2>雀魂细节参数（实时调节）</h2>
+      <div class="hint">拖动滑块即时重建 SVG 并重绘全部牌面；实参会写入下方链接，复制后可在别的设备复现同一套样式。</div>
+      <div class="param-grid" id="paramGrid"></div>
+      <div class="param-actions">
+        <button type="button" class="ghost" id="paramReset">恢复默认</button>
+        <button type="button" class="ghost" id="paramCopyLink">复制参数链接</button>
+        <button type="button" class="ghost" id="paramCopyJson">复制参数 JSON</button>
+      </div>
+    </div>
+
+    <div class="status" id="status">准备就绪。</div>
+  </div>
+
+  <div id="preview"></div>
+
+  <script src="tile-colorizer.js"></script>
+  <script src="tiles-data.js"></script>
+  <script src="styles-data.js"></script>
+  <script src="majsoul-data.js"></script>
+  <script src="majsoul-patterns.js"></script>
+  <script src="majsoul-builder.js"></script>
+  <script>
+  (() => {
+    'use strict';
+
+    const FLOWERS = ['chun','xia','qiu','dong','mei','lan','zhu','ju'];
+    const PRESETS = [
+      ['#f5f6f7', '经典象牙'], ['#ffffff', '纯白'], ['#e9dcc3', '米黄'],
+      ['#6a4b8c', '紫'], ['#24262c', '墨黑'], ['#2b5f9e', '深蓝'],
+      ['#2e7d5b', '墨绿'], ['#b03a3a', '朱红'], ['#e79bb5', '樱粉'],
+    ];
+    const $ = (id) => document.getElementById(id);
+    const status = $('status');
+    const TC = window.TileColorizer;
+    const STYLES = window.MJ_STYLES || {};
+    const SVG_TILES = window.MJ_TILES || {};
+    const MAJ = window.MJ_MAJSOUL || null;
+    const BUILDER = window.MajsoulBuilder || null;
+    const MJ_PAT = window.MJ_MAJSOUL_PATTERNS || null;
+
+    if (!TC || !Object.keys(STYLES).length) {
+      status.textContent = '资源未就绪：请先在 tools/custom-background 下执行 node build-data.mjs && node build-styles.mjs && node build-majsoul.mjs';
+      return;
+    }
+
+    // ---- 雀魂细节参数（可被 URL / 参数面板覆盖）----
+    // 每组：key、中文名、最小、最大、步长、单位、类型。颜色项单独处理。
+    const PARAM_DEFS = [
+      { key: 'outerR',        label: '外框圆角',   min: 4,  max: 18,  step: 0.5, unit: '' },
+      { key: 'smoothing',     label: '圆角平滑度', min: 0,  max: 1,   step: 0.05, unit: '' },
+      { key: 'topScale',      label: '顶部倍率',   min: 1,  max: 2.2, step: 0.05, unit: '×' },
+      { key: 'patternScale',  label: '图案缩放',   min: 3,  max: 5,   step: 0.1,  unit: '' },
+      { key: 'patternX',      label: '图案水平',   min: -4, max: 8,   step: 0.1,  unit: '' },
+      { key: 'patternDy',     label: '图案垂直',   min: -15,max: 15,  step: 0.5,  unit: 'px' },
+      { key: 'shadowPx',      label: '白影距离',   min: 0,  max: 6,   step: 0.25, unit: 'px' },
+      { key: 'shadowOpacity', label: '白影浓度',   min: 0,  max: 1,   step: 0.05, unit: '' },
+      { key: 'insetOpacity',  label: '黑内影浓度', min: 0,  max: 1,   step: 0.05, unit: '' },
+      { key: 'insetBlur',     label: '内影范围',   min: 0,  max: 1.5, step: 0.05, unit: '' },
+      { key: 'insetDy',       label: '内影偏移',   min: -1, max: 1,   step: 0.05, unit: '' },
+    ];
+    const COLOR_DEFS = [
+      { key: 'edge',   label: '外边颜色' },
+      { key: 'light',  label: '高光灰带' },
+      { key: 'face',   label: '牌面底色' },
+      { key: 'backHi', label: '牌背顶光' },
+    ];
+    const PARAM_KEYS = PARAM_DEFS.map((d) => d.key).concat(COLOR_DEFS.map((d) => d.key));
+    // 当前生效的参数对象：默认值 + URL 覆盖
+    const mjParams = {};
+    function resetParams() {
+      const src = (MJ_PAT && MJ_PAT.defaults) || (BUILDER && BUILDER.defaults) || {};
+      for (const k of PARAM_KEYS) mjParams[k] = src[k];
+    }
+    resetParams();
+
+    // ---- 图案配色（所有风格通用）：替换中间图案的 5 种原色 ----
+    const PC_DEFS = (TC && TC.PATTERN_COLORS) ? TC.PATTERN_COLORS : [];
+    const PC_PRESETS = {
+      default: {}, // 原色（空映射 = 不替换）
+      mono:    { green: '#231815', darkred: '#231815', navy: '#231815', red: '#231815', black: '#231815' },
+      navy:    { green: '#1b3a6b', darkred: '#16305c', navy: '#122446', red: '#2a5298', black: '#0f1d38' },
+      rose:    { green: '#a33b57', darkred: '#8c2f4a', navy: '#6d243c', red: '#c24563', black: '#4a1829' },
+    };
+    const patternColors = {}; // key -> hex，仅存与原色不同的项
+    function resetPatternColors() {
+      for (const c of PC_DEFS) delete patternColors[c.key];
+    }
+    function patternMap() {
+      // 传给 TileColorizer 的完整映射：默认值用原色，用户改过的用新值
+      const map = {};
+      for (const c of PC_DEFS) map[c.key] = patternColors[c.key] || c.from;
+      return map;
+    }
+    resetPatternColors();
+
+    // 雀魂只注册为一个风格「雀魂」：牌面(tiles)+牌背(back) 共用一套 SVG，
+    // 12 个主题色放到【预设】里，点击任意色块即可动态换主题色（牌背底色 + 顶带联动）。
+    // 牌面白底和图案始终不变；导出比例统一成默认竖牌，牌形等比 contain 不拉伸。
+    if (MAJ) {
+      STYLES['majsoul'] = {
+        label: MAJ.label,
+        engine: 'svg',
+        aspect: MAJ.aspect,
+        svgAspect: MAJ.svgAspect,
+        tiles: Object.assign({}, MAJ.tiles, { '牌背': MAJ.back }),
+        majsoul: true,
+        themeColor: MAJ.presets.blue,
+      };
+    }
+
+    // 用当前参数重建雀魂整套 SVG，并同步到 STYLES 与预览数据。
+    function rebuildMajsoul() {
+      if (!BUILDER || !MAJ || !STYLES['majsoul']) return false;
+      const built = BUILDER.build(mjParams);
+      STYLES['majsoul'].tiles = Object.assign({}, built.tiles, { '牌背': built.back });
+      return true;
+    }
+
+    const canvasMap = new Map();
+    let renderToken = 0;
+    let styleId = 'flat';
+    let keys = [];
+
+    const style = () => STYLES[styleId];
+    const tiles = () => style().tiles || SVG_TILES;
+
+    // 风格下拉
+    const styleSel = $('styleSel');
+    for (const [id, s] of Object.entries(STYLES)) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = s.label;
+      styleSel.appendChild(opt);
+    }
+
+    // 预设色块：普通风格用 PRESETS，雀魂用 12 主题主色（点击即动态换主题色）
+    const presets = $('presets');
+    const THEME_LABELS = { blue:'蓝', cyan:'青', dark:'暗', green:'绿', orange:'橙', pink:'粉', purple:'紫', red:'红', rose:'玫红', yellow:'黄', xinren:'新人', black:'黑' };
+    // renderPresets 接收 [color, name]；这里转成 [color, 主题中文名]
+    const MAJ_PRESET_LIST = MAJ
+      ? Object.entries(MAJ.presets).map(([key, color]) => [color, THEME_LABELS[key] || key])
+      : [];
+    function renderPresets(list) {
+      presets.replaceChildren();
+      for (const [color, name] of list) {
+        const b = document.createElement('button');
+        b.className = 'swatch';
+        b.style.background = color;
+        b.title = `${name} ${color}`;
+        b.setAttribute('aria-label', name);
+        b.addEventListener('click', () => setColor(color));
+        presets.appendChild(b);
+      }
+    }
+    renderPresets(PRESETS);
+
+    function groupKeys(allKeys) {
+      const groups = [
+        { title: '万子', keys: [] },
+        { title: '筒子', keys: [] },
+        { title: '索子', keys: [] },
+        { title: '字牌（5z 白为空白牌）', keys: [] },
+        { title: '花牌', keys: [] },
+        { title: '牌背', keys: [] },
+        { title: '其他', keys: [] },
+      ];
+      for (const k of allKeys) {
+        let g = 6;
+        if (k === '牌背') g = 5;
+        else if (FLOWERS.includes(k)) g = 4;
+        else if (/z$/.test(k)) g = 3;
+        else if (/m$/.test(k)) g = 0;
+        else if (/p$/.test(k)) g = 1;
+        else if (/s$/.test(k)) g = 2;
+        groups[g].keys.push(k);
+      }
+      return groups.filter((g) => g.keys.length);
+    }
+
+    function buildGrid() {
+      canvasMap.clear();
+      keys = Object.keys(tiles());
+      const preview = $('preview');
+      preview.replaceChildren();
+      const previewW = 380;
+      const previewH = TC.heightForWidth(previewW, style().aspect);
+      for (const group of groupKeys(keys)) {
+        const h = document.createElement('div');
+        h.className = 'group-title';
+        h.textContent = `${group.title}（${group.keys.length}）`;
+        preview.appendChild(h);
+        const grid = document.createElement('div');
+        grid.className = 'grid';
+        for (const key of group.keys) {
+          const fig = document.createElement('figure');
+          const canvas = document.createElement('canvas');
+          canvas.width = previewW;
+          canvas.height = previewH;
+          const cap = document.createElement('figcaption');
+          cap.textContent = key;
+          fig.append(canvas, cap);
+          fig.title = `点击下载 ${key}.png`;
+          fig.addEventListener('click', () => downloadOne(key));
+          grid.appendChild(fig);
+          canvasMap.set(key, canvas);
+        }
+        preview.appendChild(grid);
+      }
+    }
+
+    // ---- 参数面板：每项控件与 mjParams 双向绑定，改动即重建重绘 ----
+    const paramGrid = $('paramGrid');
+    const paramInputs = {}; // key -> input 元素，供同步/复位用
+
+    function fmtVal(def, v) {
+      return (def.step < 1 ? Number(v).toFixed(def.step <= 0.25 ? 2 : 1) : v) + (def.unit || '');
+    }
+
+    function onParamChange() {
+      rebuildMajsoul();
+      syncParamLink();
+      scheduleRender();
+    }
+
+    function buildParamPanel() {
+      if (!BUILDER || !MJ_PAT) return;
+      paramGrid.replaceChildren();
+      for (const def of PARAM_DEFS) {
+        const row = document.createElement('div');
+        row.className = 'param-row';
+        const label = document.createElement('label');
+        label.textContent = def.label;
+        label.title = def.key;
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.min = def.min; input.max = def.max; input.step = def.step;
+        input.value = mjParams[def.key];
+        const val = document.createElement('span');
+        val.className = 'val';
+        val.textContent = fmtVal(def, mjParams[def.key]);
+        input.addEventListener('input', () => {
+          mjParams[def.key] = Number(input.value);
+          val.textContent = fmtVal(def, input.value);
+          onParamChange();
+        });
+        paramInputs[def.key] = { input, val, def };
+        row.append(label, input, val);
+        paramGrid.appendChild(row);
+      }
+      for (const def of COLOR_DEFS) {
+        const row = document.createElement('div');
+        row.className = 'param-row';
+        const label = document.createElement('label');
+        label.textContent = def.label;
+        label.title = def.key;
+        const input = document.createElement('input');
+        input.type = 'color';
+        input.value = mjParams[def.key];
+        const val = document.createElement('span');
+        val.className = 'val';
+        val.textContent = '';
+        input.addEventListener('input', () => {
+          mjParams[def.key] = input.value.toLowerCase();
+          onParamChange();
+        });
+        paramInputs[def.key] = { input, val, def };
+        row.append(label, input, val);
+        paramGrid.appendChild(row);
+      }
+    }
+
+    function syncParamInputs() {
+      for (const key of PARAM_KEYS) {
+        const item = paramInputs[key];
+        if (!item) continue;
+        item.input.value = mjParams[key];
+        if (item.def.unit !== undefined) item.val.textContent = fmtVal(item.def, mjParams[key]);
+      }
+    }
+
+    // 把当前实参序列化进 URL（?...&mj=key:val,key:val&pc=key:hex,...），刷新/分享可复现。
+    function syncParamLink() {
+      try {
+        const u = new URL(location.href);
+        if (BUILDER && MJ_PAT) {
+          const src = BUILDER.defaults;
+          const parts = [];
+          for (const k of PARAM_KEYS) if (mjParams[k] !== src[k]) parts.push(k + ':' + mjParams[k]);
+          if (parts.length) u.searchParams.set('mj', parts.join(','));
+          else u.searchParams.delete('mj');
+        }
+        const pcParts = Object.keys(patternColors).map((k) => k + ':' + patternColors[k]);
+        if (pcParts.length) u.searchParams.set('pc', pcParts.join(','));
+        else u.searchParams.delete('pc');
+        history.replaceState(null, '', u.toString());
+      } catch (e) {
+        // 某些浏览器在 file:// 下禁止 replaceState，忽略即可（不影响重绘）。
+      }
+    }
+
+    function applyParamsFromUrl() {
+      const raw = new URLSearchParams(location.search).get('mj');
+      if (!raw) return;
+      for (const seg of raw.split(',')) {
+        const i = seg.indexOf(':');
+        if (i < 0) continue;
+        const key = seg.slice(0, i), value = seg.slice(i + 1);
+        if (!PARAM_KEYS.includes(key)) continue;
+        const def = PARAM_DEFS.find((d) => d.key === key);
+        if (def) {
+          const n = Number(value);
+          if (Number.isFinite(n)) mjParams[key] = Math.max(def.min, Math.min(def.max, n));
+        } else if (TC.normalizeHex(value)) {
+          mjParams[key] = TC.normalizeHex(value);
+        }
+      }
+    }
+
+    function applyPatternColorsFromUrl() {
+      resetPatternColors();
+      const raw = new URLSearchParams(location.search).get('pc');
+      if (!raw) return;
+      const known = PC_DEFS.map((c) => c.key);
+      for (const seg of raw.split(',')) {
+        const i = seg.indexOf(':');
+        if (i < 0) continue;
+        const key = seg.slice(0, i), hex = TC.normalizeHex(seg.slice(i + 1));
+        if (known.includes(key) && hex) patternColors[key] = hex;
+      }
+    }
+
+    // 图案配色面板：5 个颜色拾取器 + 原色标记
+    const patternInputs = {};
+    function buildPatternPanel() {
+      const grid = $('patternGrid');
+      if (!grid || !PC_DEFS.length) return;
+      grid.replaceChildren();
+      for (const c of PC_DEFS) {
+        const row = document.createElement('div');
+        row.className = 'param-row';
+        const label = document.createElement('label');
+        label.textContent = c.label;
+        label.title = c.from;
+        const input = document.createElement('input');
+        input.type = 'color';
+        input.value = c.from;
+        const val = document.createElement('span');
+        val.className = 'val';
+        val.textContent = '';
+        input.addEventListener('input', () => {
+          const hex = input.value.toLowerCase();
+          if (hex === c.from) delete patternColors[c.key];
+          else patternColors[c.key] = hex;
+          $('pcPreset').value = matchPreset();
+          scheduleRender();
+          syncParamLink();
+        });
+        patternInputs[c.key] = input;
+        row.append(label, input, val);
+        grid.appendChild(row);
+      }
+      syncPatternInputs();
+    }
+
+    function syncPatternInputs() {
+      for (const c of PC_DEFS) {
+        if (patternInputs[c.key]) patternInputs[c.key].value = patternColors[c.key] || c.from;
+      }
+    }
+
+    // 当前配色是否匹配某个预设（用于下拉回显）
+    function matchPreset() {
+      for (const [name, map] of Object.entries(PC_PRESETS)) {
+        const keys = Object.keys(patternColors);
+        if (keys.length !== Object.keys(map).length) continue;
+        let same = true;
+        for (const k of keys) if (patternColors[k] !== map[k]) { same = false; break; }
+        if (same) return name;
+      }
+      return 'custom'; // 不匹配任何预设
+    }
+
+    function applyPcPreset(name) {
+      resetPatternColors();
+      const map = PC_PRESETS[name] || {};
+      for (const c of PC_DEFS) {
+        const to = map[c.key];
+        if (to && to !== c.from) patternColors[c.key] = to;
+      }
+      syncPatternInputs();
+      scheduleRender();
+      syncParamLink();
+    }
+
+    async function copyText(text, okMsg) {
+      try {
+        await navigator.clipboard.writeText(text);
+        status.textContent = okMsg;
+      } catch (e) {
+        // file:// 下 clipboard API 可能不可用，退回临时 textarea
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); status.textContent = okMsg; }
+        catch (_) { status.textContent = '复制失败，请手动复制地址栏或控制台中的参数。'; console.log(text); }
+        ta.remove();
+      }
+    }
+
+    $('paramReset').addEventListener('click', () => {
+      resetParams();
+      syncParamInputs();
+      rebuildMajsoul();
+      syncParamLink();
+      scheduleRender();
+    });
+    $('paramCopyLink').addEventListener('click', () => {
+      syncParamLink();
+      copyText(location.href, '已复制带参数链接，打开即可复现当前样式。');
+    });
+    $('paramCopyJson').addEventListener('click', () => {
+      copyText(JSON.stringify(mjParams, null, 2), '已复制参数 JSON。');
+    });
+    $('pcPreset').addEventListener('change', (e) => applyPcPreset(e.target.value));
+    $('pcReset').addEventListener('click', () => {
+      applyPcPreset('default');
+      $('pcPreset').value = 'default';
+    });
+
+    function setColor(color) {
+      const hex = TC.normalizeHex(color);
+      if (!hex) return;
+      $('colorPicker').value = hex;
+      $('hexInput').value = hex;
+      for (const b of presets.children) {
+        b.setAttribute('aria-pressed', String(b.title.endsWith(hex)));
+      }
+      scheduleRender();
+    }
+
+    function currentColor() {
+      return TC.normalizeHex($('hexInput').value) || $('colorPicker').value;
+    }
+
+    function getExportSize() {
+      let w = Math.round(Number($('widthInput').value));
+      if (!Number.isFinite(w)) w = 380;
+      w = Math.max(16, Math.min(4096, w));
+      return [w, TC.heightForWidth(w, style().aspect)];
+    }
+
+    // 输入/预设变化时同步快捷按钮高亮
+    function syncWidthPresets() {
+      const w = Math.round(Number($('widthInput').value));
+      for (const b of $('widthPresets').children) {
+        b.classList.toggle('active', Number(b.dataset.w) === w);
+      }
+    }
+
+    // 统一的渲染选项：PNG 与 SVG 导出共用，保证两种格式颜色一致。
+    // 雀魂走主题色分支（只换牌背+顶带），其他风格走 applyBackground 分支（换牌面底色）。
+    // patternColors 对两者都生效（只换中间图案的 5 种原色）。
+    function renderOpts(width, height, color) {
+      const opts = { width, height, color, border: $('borderChk').checked, patternColors: patternMap() };
+      if (style().majsoul) {
+        opts.themeColor = color;
+        opts.contain = true; // 导出比例统一成默认竖牌，牌形按 80:129 等比居中，不拉伸
+      }
+      return opts;
+    }
+    async function draw(canvas, key, width, height, color) {
+      return TC.drawTile(canvas, tiles()[key], renderOpts(width, height, color));
+    }
+
+    function scheduleRender() {
+      const token = ++renderToken;
+      const color = currentColor();
+      const s = style();
+      status.textContent = '正在换色…';
+      requestAnimationFrame(async () => {
+        try {
+          for (const key of keys) {
+            if (token !== renderToken) return;
+            await draw(canvasMap.get(key), key, canvasMap.get(key).width, canvasMap.get(key).height, color);
+          }
+          if (token === renderToken) {
+            const [w, h] = getExportSize();
+            status.textContent = `${s.label}：已渲染 ${keys.length} 张，颜色 ${color}，导出尺寸 ${w}×${h}。点击任意牌可单独下载。`;
+          }
+        } catch (e) {
+          status.textContent = '渲染失败：' + e.message;
+        }
+      });
+    }
+
+    function setStyle(id) {
+      if (!STYLES[id]) return;
+      styleId = id;
+      styleSel.value = id;
+      const s = style();
+      const flat = id === 'flat';
+      const majsoul = !!s.majsoul;
+      $('borderChk').disabled = !flat;
+      $('borderChk').title = flat ? '' : (majsoul ? '雀魂的边框由 SVG 绘制，随主题色联动' : '默认风格的立体边框由 SVG 绘制，不可单独开关');
+      $('colorLabel').textContent = majsoul ? '主题色' : '牌面颜色';
+      renderPresets(majsoul ? MAJ_PRESET_LIST : PRESETS);
+      $('paramPanel').classList.toggle('show', majsoul && !!BUILDER);
+      if (majsoul) {
+        // 切到雀魂：按当前细节参数重建整套 SVG，再套用主题色。
+        rebuildMajsoul();
+        setColor(s.themeColor);
+      }
+      buildGrid();
+      scheduleRender();
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    async function downloadOne(key) {
+      const [w, h] = getExportSize();
+      const color = currentColor();
+      const fmt = $('singleFmt').value;
+      if (fmt === 'svg') {
+        const svg = TC.renderTileSvg(tiles()[key], renderOpts(w, h, color));
+        downloadBlob(await TC.svgToBlob(svg), `${styleId}_${key}.svg`);
+        return;
+      }
+      const canvas = document.createElement('canvas');
+      await draw(canvas, key, w, h, color);
+      const blob = await TC.canvasToBlob(canvas);
+      if (blob) downloadBlob(blob, `${styleId}_${key}.png`);
+    }
+
+    async function downloadAll() {
+      const button = $('downloadAll');
+      button.disabled = true;
+      const [w, h] = getExportSize();
+      const color = currentColor();
+      try {
+        const files = [];
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i];
+          status.textContent = `正在导出 ${i + 1}/${keys.length}：${key}.png`;
+          const canvas = document.createElement('canvas');
+          await draw(canvas, key, w, h, color);
+          const blob = await TC.canvasToBlob(canvas);
+          files.push({ name: `${styleId}_${key}.png`, data: new Uint8Array(await blob.arrayBuffer()) });
+          await new Promise((r) => setTimeout(r, 0)); // 让进度文字刷新
+        }
+        downloadBlob(TC.buildZip(files), `mahjong_${styleId}_${color.slice(1)}_${w}x${h}.zip`);
+        status.textContent = `已导出 ${files.length} 张 PNG（${styleId}，${w}×${h}，${color}）。`;
+      } catch (e) {
+        status.textContent = '导出失败：' + e.message;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function downloadAllSvg() {
+      const button = $('downloadAllSvg');
+      button.disabled = true;
+      const [w, h] = getExportSize();
+      const color = currentColor();
+      try {
+        const files = [];
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i];
+          status.textContent = `正在导出 ${i + 1}/${keys.length}：${key}.svg`;
+          const svg = TC.renderTileSvg(tiles()[key], renderOpts(w, h, color));
+          files.push({ name: `${styleId}_${key}.svg`, data: new TextEncoder().encode(svg) });
+          await new Promise((r) => setTimeout(r, 0)); // 让进度文字刷新
+        }
+        downloadBlob(TC.buildZip(files), `mahjong_${styleId}_${color.slice(1)}_svg.zip`);
+        status.textContent = `已导出 ${files.length} 个 SVG（${styleId}，含当前主题色与图案配色）。`;
+      } catch (e) {
+        status.textContent = 'SVG 导出失败：' + e.message;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    $('colorPicker').addEventListener('input', (e) => {
+      $('hexInput').value = e.target.value.toLowerCase();
+      for (const b of presets.children) b.setAttribute('aria-pressed', 'false');
+      scheduleRender();
+    });
+    $('hexInput').addEventListener('input', (e) => {
+      if (TC.normalizeHex(e.target.value)) {
+        $('colorPicker').value = e.target.value.toLowerCase();
+        for (const b of presets.children) b.setAttribute('aria-pressed', 'false');
+        scheduleRender();
+      }
+    });
+    $('borderChk').addEventListener('change', scheduleRender);
+    $('widthInput').addEventListener('input', () => { syncWidthPresets(); scheduleRender(); });
+    for (const b of $('widthPresets').children) {
+      b.addEventListener('click', () => {
+        $('widthInput').value = b.dataset.w;
+        syncWidthPresets();
+        scheduleRender();
+      });
+    }
+    styleSel.addEventListener('change', (e) => setStyle(e.target.value));
+    $('downloadAll').addEventListener('click', downloadAll);
+    $('downloadAllSvg').addEventListener('click', downloadAllSvg);
+
+    // ?style=default-vertical&color=%232b5f9e&border=0&width=800
+    // 雀魂用单一风格 + 主题色参数：?style=majsoul&color=%23ba244b&mj=outerR:12,topScale:1.5
+    const params = new URLSearchParams(location.search);
+    applyParamsFromUrl();
+    applyPatternColorsFromUrl();
+    buildParamPanel();
+    buildPatternPanel();
+    $('pcPreset').value = matchPreset();
+    const initialStyle = STYLES[params.get('style')] ? params.get('style') : 'flat';
+    if (params.get('border') === '0') $('borderChk').checked = false;
+    if (params.has('width')) $('widthInput').value = params.get('width');
+    syncWidthPresets();
+    const urlColor = TC.normalizeHex(params.get('color'));
+    setColor(urlColor || (STYLES[initialStyle] && STYLES[initialStyle].themeColor) || '#f5f6f7');
+    setStyle(initialStyle);
+    // URL 显式指定了颜色时，在风格应用后再覆盖一次（雀魂会默认套主题色）
+    if (urlColor) setColor(urlColor);
+  })();
+  </script>
+</body>
+</html>
